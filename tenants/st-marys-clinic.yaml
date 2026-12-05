@@ -1,0 +1,102 @@
+# DEMO tenant - St. Mary's Clinic, Kumasi (fictional).
+# Copy this file for every new business and replace ALL prices, hours and FAQ
+# with the real values the business gives you. The bot only knows what is here.
+
+id: st-marys
+name: St. Mary's Clinic
+business_type: clinic          # clinic | restaurant | hotel | general  (clinic switches on medical safety rules)
+timezone: Africa/Accra
+booking_prefix: SM
+
+whatsapp:
+  phone_number_id: "REPLACE_WITH_PHONE_NUMBER_ID"   # from Meta > WhatsApp > API Setup
+  token_env: WA_TOKEN_ST_MARYS                     # the access token goes in .env under this name
+
+# Staff who get booking / handover / emergency alerts (international format, digits only)
+staff_numbers:
+  - "233200000000"
+
+# Optional but recommended - approved templates so alerts and reminders always arrive.
+# staff_alert_template:   { name: staff_alert, language: en }            # body: "{{1}}"
+# reminder_template:      { name: appointment_reminder, language: en }   # body uses {{1}} name, {{2}} service, {{3}} time
+reminder_minutes_before: 60
+
+address: "Adum, near Kejetia Market, Kumasi"
+maps_link: "https://maps.google.com/?q=Adum+Kumasi"
+phone: "+233 32 000 0000"
+
+opening_hours:
+  mon: ["08:00", "20:00"]
+  tue: ["08:00", "20:00"]
+  wed: ["08:00", "20:00"]
+  thu: ["08:00", "20:00"]
+  fri: ["08:00", "20:00"]
+  sat: ["09:00", "14:00"]
+  sun: null
+closed_dates: []               # e.g. [2026-12-25, 2026-12-26]
+booking_horizon_days: 7
+min_lead_minutes: 30
+
+services:
+  - id: gp
+    name: General Doctor (OPD)
+    price: "GH₵ 120 consultation (DEMO PRICE)"
+    duration_min: 30
+    capacity: 2                # two doctors -> two patients per slot
+  - id: antenatal
+    name: Antenatal / Maternity
+    price: "GH₵ 150 (DEMO PRICE)"
+    duration_min: 30
+    capacity: 1
+  - id: dental
+    name: Dental check-up
+    price: "GH₵ 200 (DEMO PRICE)"
+    duration_min: 45
+    capacity: 1
+  - id: lab
+    name: Lab tests
+    price: "Malaria test GH₵ 80, Full blood count GH₵ 100 (DEMO PRICES)"
+    description: "Walk-in, no appointment needed. Most results in 30-60 minutes."
+    bookable: false
+  - id: pharmacy
+    name: Pharmacy
+    description: "Walk-in during opening hours."
+    bookable: false
+
+faq: |
+  - Payment: cash, Mobile Money (MTN MoMo, Telecel Cash) and NHIS for covered services. (DEMO)
+  - Please bring your Ghana Card or NHIS card to your appointment.
+  - Parking is available behind the building.
+  - For appointment changes, message here or call the clinic phone number.
+  - Emergencies: come straight to the clinic or go to the nearest emergency unit. Do not wait for a reply.
+
+extra_instructions: |
+  When greeting a new customer, mention briefly that you can book appointments and answer questions.
+
+# Messages with these words get a FIXED reply (no AI) and an instant staff alert.
+emergency:
+  enabled: true
+  keywords:
+    - emergency
+    - chest pain
+    - can't breathe
+    - cannot breathe
+    - difficulty breathing
+    - unconscious
+    - fainted
+    - seizure
+    - convulsion
+    - heavy bleeding
+    - bleeding a lot
+    - snake bite
+    - poison
+    - overdose
+    - accident
+    - labour pain
+    - water broke
+    - suicide
+    - kill myself
+  message: |
+    ⚠️ This sounds urgent. Please do not wait for a chat reply.
+    Come to St. Mary's Clinic now or go to the nearest emergency unit, or call the national ambulance number 112.
+    We have alerted our staff, who will try to call you.

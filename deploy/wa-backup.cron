@@ -1,0 +1,4 @@
+# /etc/cron.d/wa-backup — daily backup at 03:37 (server time), after the selbst-dashboard backup
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+37 3 * * * root /opt/wa-receptionist/deploy/backup.sh >> /var/log/wa-backup.log 2>&1

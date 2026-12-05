@@ -1,0 +1,42 @@
+# Production stack on the Hetzner server (/opt/wa-receptionist).
+# The image is built by GitHub Actions and pulled from GHCR, nothing is built on the server.
+# Tenant YAML files come from the repo checkout (./tenants), secrets from .env.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal] # no published port: never reachable from outside
+
+  app:
+    image: ghcr.io/aaronier/wa-receptionist:${APP_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      TENANTS_DIR: /app/tenants
+      TZ: Africa/Accra
+    volumes:
+      - ./tenants:/app/tenants:ro
+    ports:
+      - "127.0.0.1:3020:8080" # localhost only, Nginx proxies HTTPS traffic
+    networks: [internal]
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
