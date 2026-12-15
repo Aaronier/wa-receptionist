@@ -37,7 +37,11 @@ def create_app(settings: Optional[Settings] = None, *, llm: Optional[LLM] = None
     sender = sender or WhatsAppSender(settings.graph_version)
     llm = llm or make_llm(settings.llm_provider, settings.llm_api_key, settings.llm_model,
                           settings.llm_max_tokens, settings.llm_base_url)
-    agent = Receptionist(settings, llm, sender, sessions, clock)
+    fallback = None
+    if settings.llm_fallback_model and settings.llm_fallback_model != settings.llm_model:
+        fallback = make_llm(settings.llm_provider, settings.llm_api_key, settings.llm_fallback_model,
+                            settings.llm_max_tokens, settings.llm_base_url)
+    agent = Receptionist(settings, llm, sender, sessions, clock, fallback_llm=fallback)
 
     if not settings.app_secret and not settings.allow_unsigned_webhooks:
         log.warning("WA_APP_SECRET is not set - all webhook POSTs will be rejected.")

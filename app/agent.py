@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import date, datetime, timedelta
 from typing import Callable, Optional
 
@@ -176,9 +177,30 @@ def matches_emergency(tenant: Tenant, text: str) -> bool:
 
 class Receptionist:
     def __init__(self, settings: Settings, llm: LLM, sender: Sender, sessions: sessionmaker,
-                 clock: Callable[[], datetime] = utcnow):
+                 clock: Callable[[], datetime] = utcnow, fallback_llm: Optional[LLM] = None,
+                 sleep: Callable[[float], None] = time.sleep):
         self.settings, self.llm, self.sender, self.sessions, self.clock = (
             settings, llm, sender, sessions, clock)
+        self.fallback_llm, self.sleep = fallback_llm, sleep
+
+    def _answer(self, tenant: Tenant, system: str, history: list[dict], executor,
+                state: dict) -> Optional[str]:
+        """Ask the main model (3 tries with backoff), then the fallback model (2 tries).
+        Never retries once a booking/cancel/alert went through, so nothing happens twice."""
+        plan = [(self.llm, "main", 0.0), (self.llm, "main", 1.5), (self.llm, "main", 4.0)]
+        if self.fallback_llm is not None:
+            plan += [(self.fallback_llm, "fallback", 0.0), (self.fallback_llm, "fallback", 2.0)]
+        for i, (llm, label, wait) in enumerate(plan, 1):
+            if state["actions"]:
+                return None  # an action already happened in a failed attempt: don't repeat it
+            if wait:
+                self.sleep(wait)
+            try:
+                return llm.run(system, history, TOOLS, executor)
+            except Exception as exc:  # never leave the customer without a reply
+                log.warning("LLM attempt %s (%s model) failed for tenant %s: %s",
+                            i, label, tenant.id, str(exc)[:300])
+        return None
 
     # ---- helpers -----------------------------------------------------------------
     def notify_staff(self, tenant: Tenant, text: str) -> None:
@@ -303,17 +325,17 @@ class Receptionist:
                 list(s.scalars(select(Message).where(Message.conversation_id == conv.id)
                                .order_by(Message.id))),
                 self.settings.history_messages)
-            state = {"alerted": False}
+            state = {"alerted": False, "actions": []}
             executor = self._make_executor(s, tenant, conv, now, state)
             system = build_system_prompt(tenant, now)
-            answer = None
-            for attempt in (1, 2):  # one retry: most API errors are short hiccups
-                try:
-                    answer = self.llm.run(system, history, TOOLS, executor)
-                    break
-                except Exception as exc:  # never leave the customer without a reply
-                    log.warning("LLM attempt %s failed for tenant %s: %s", attempt, tenant.id, exc)
+            answer = self._answer(tenant, system, history, executor, state)
             if answer is None:
+                if state["actions"]:
+                    # The AI failed after doing something: confirm it with fixed text.
+                    self._reply(s, tenant, conv, "\n".join(state["actions"]) +
+                                "\nIs there anything else I can help you with?")
+                    s.commit()
+                    return
                 self._reply(s, tenant, conv, ERROR_REPLY)
                 self.notify_staff(tenant, f"Bot error - customer +{wa_id} ({conv.profile_name}) did not get "
                                           f"a proper answer. Last message: {text}")
@@ -363,6 +385,9 @@ class Receptionist:
                     when = bk.format_local(tenant, b.start_at)
                     self.notify_staff(tenant, f"New booking {b.code}: {b.customer_name} (+{b.wa_id}) - "
                                               f"{service.name} - {when}" + (f" - note: {b.notes}" if b.notes else ""))
+                    state["actions"].append(
+                        f"✅ Booked: {service.name} for {b.customer_name}, {when}. Booking code {b.code}."
+                        + (f" Price: {service.price}." if service.price else ""))
                     return ok(booking_code=b.code, service=service.name, when=when,
                               price=service.price, customer_name=b.customer_name)
 
@@ -377,11 +402,13 @@ class Receptionist:
                     b = bk.cancel_booking(s, tenant, conv.wa_id, args.get("code", ""))
                     self.notify_staff(tenant, f"Booking cancelled by customer: {b.code} {b.customer_name} "
                                               f"- {bk.format_local(tenant, b.start_at)}")
+                    state["actions"].append(f"Your booking {b.code} has been cancelled.")
                     return ok(cancelled=b.code)
 
                 if name == "alert_staff":
                     reason = str(args.get("reason", "")).strip() or "customer needs help"
                     state["alerted"] = True
+                    state["actions"].append("I've passed your request to our team and they will contact you.")
                     call = " - wants a call/reply from a person" if args.get("callback_requested") else ""
                     self.notify_staff(tenant, f"FYI from the bot: +{conv.wa_id} ({conv.profile_name}){call}: "
                                               f"{reason}. The bot is still handling the chat. To reply yourself: "

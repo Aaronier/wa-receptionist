@@ -124,7 +124,7 @@ def test_llm_hiccup_is_retried(sessions, tenant, sender, clock):
             if Flaky.calls == 1:
                 raise LLMError("timeout")
             return "Hello!"
-    agent = Receptionist(Settings(), Flaky(), sender, sessions, clock)
+    agent = Receptionist(Settings(), Flaky(), sender, sessions, clock, sleep=lambda s: None)
     agent.handle(tenant, CUSTOMER, "Ama", "text", "hello")
     assert sender.to(CUSTOMER)[-1]["body"] == "Hello!" and sender.to(STAFF) == []
 
@@ -133,7 +133,7 @@ def test_llm_failure_sends_apology_and_alerts_staff(sessions, tenant, sender, cl
     class Broken:
         def run(self, *a, **k):
             raise LLMError("down")
-    agent = Receptionist(Settings(), Broken(), sender, sessions, clock)
+    agent = Receptionist(Settings(), Broken(), sender, sessions, clock, sleep=lambda s: None)
     agent.handle(tenant, CUSTOMER, "Ama", "text", "hello")
     assert sender.to(CUSTOMER)[0]["body"] == ERROR_REPLY
     assert "Bot error" in sender.to(STAFF)[0]["body"]
@@ -164,3 +164,52 @@ def test_system_prompt_contains_calendar_and_clinic_rules(tenant):
     assert "2026-12-13 Sunday: CLOSED" in prompt
     assert "MEDICAL SAFETY" in prompt
     assert "id `lab`" in prompt and "walk-in only" in prompt
+
+
+class Overloaded:
+    def __init__(self, fail_times):
+        self.fail_times, self.calls = fail_times, 0
+
+    def run(self, *a, **k):
+        self.calls += 1
+        if self.calls <= self.fail_times:
+            raise LLMError("503 model is currently experiencing high demand")
+        return "Hello from main"
+
+
+def test_overloaded_model_is_retried_with_backoff(sessions, tenant, sender, clock):
+    waits = []
+    main = Overloaded(fail_times=2)
+    agent = Receptionist(Settings(), main, sender, sessions, clock, sleep=waits.append)
+    agent.handle(tenant, CUSTOMER, "Ama", "text", "hi")
+    assert sender.to(CUSTOMER)[-1]["body"] == "Hello from main"
+    assert main.calls == 3 and waits == [1.5, 4.0] and sender.to(STAFF) == []
+
+
+def test_fallback_model_used_when_main_keeps_failing(sessions, tenant, sender, clock):
+    main = Overloaded(fail_times=99)
+    agent = Receptionist(Settings(), main, sender, sessions, clock,
+                         fallback_llm=ScriptedLLM([{"text": "Hello from fallback"}]),
+                         sleep=lambda s: None)
+    agent.handle(tenant, CUSTOMER, "Ama", "text", "hi")
+    assert main.calls == 3
+    assert sender.to(CUSTOMER)[-1]["body"] == "Hello from fallback"
+
+
+def test_no_retry_after_booking_and_fixed_confirmation(sessions, tenant, sender, clock):
+    class BooksThenFails:
+        calls = 0
+        def run(self, system, history, tools, execute, max_steps=6):
+            BooksThenFails.calls += 1
+            execute("create_booking", {"service_id": "gp", "date": "2026-12-08", "time": "14:00",
+                                       "customer_name": "Ama Mensah"})
+            raise LLMError("503 while writing the final reply")
+    agent = Receptionist(Settings(), BooksThenFails(), sender, sessions, clock,
+                         fallback_llm=ScriptedLLM([{"text": "never used"}]), sleep=lambda s: None)
+    agent.handle(tenant, CUSTOMER, "Ama", "text", "yes book 2pm")
+    with sessions() as s:
+        assert s.query(Booking).count() == 1           # booked exactly once
+    assert BooksThenFails.calls == 1
+    reply = sender.to(CUSTOMER)[-1]["body"]
+    assert reply.startswith("✅ Booked: General Doctor (OPD) for Ama Mensah") and "SM-" in reply
+    assert not any("Bot error" in m["body"] for m in sender.to(STAFF))

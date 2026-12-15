@@ -28,6 +28,7 @@ class Settings:
     llm_api_key: str = ""
     llm_base_url: str = ""           # optional override, e.g. https://api.groq.com/openai/v1
     llm_max_tokens: int = 700
+    llm_fallback_model: str = ""     # optional second model (same provider/key), used when the main one fails
 
     # Behaviour
     admin_key: str = ""
@@ -58,6 +59,7 @@ def load_settings() -> Settings:
         llm_api_key=e("LLM_API_KEY", ""),
         llm_base_url=e("LLM_BASE_URL", ""),
         llm_max_tokens=int(e("LLM_MAX_TOKENS", str(Settings.llm_max_tokens))),
+        llm_fallback_model=e("LLM_FALLBACK_MODEL", ""),
         admin_key=e("ADMIN_KEY", ""),
         history_messages=int(e("HISTORY_MESSAGES", str(Settings.history_messages))),
         staff_takeover_minutes=int(e("STAFF_TAKEOVER_MINUTES", str(Settings.staff_takeover_minutes))),
