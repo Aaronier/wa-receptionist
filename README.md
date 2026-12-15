@@ -105,7 +105,13 @@ cp deploy/wa-backup.cron /etc/cron.d/wa-backup
 /opt/wa-receptionist/deploy/update.sh    # git pull → backup → image pull → restart → health check
 ```
 Rollback: set `APP_TAG=sha-<short>` in `.env` and run it again.
+
+**Meta app must be published (Live)**: in Development mode Meta only sends dashboard test
+webhooks, real incoming messages never arrive.
 Changed only a tenant YAML (pushed to GitHub)? `update.sh` pulls it and restarts the app too.
+
+Changed `.env`? Restart with `docker compose up -d --force-recreate app` (a plain `up -d`
+may keep the old container with the old values).
 
 Logs: `docker compose logs -f app`
 
