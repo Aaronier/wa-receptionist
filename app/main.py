@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -19,6 +19,7 @@ from .agent import Receptionist
 from .config import Settings, load_settings
 from .db import Booking, ProcessedMessage, make_session_factory, utcnow
 from .llm import LLM, make_llm
+from .privacy import render_privacy_page
 from .reminders import ReminderThread
 from .tenants import TenantRegistry
 from .whatsapp import (Sender, WhatsAppSender, describe_errors, parse_statuses, parse_webhook,
@@ -45,7 +46,8 @@ def create_app(settings: Optional[Settings] = None, *, llm: Optional[LLM] = None
     async def lifespan(_app: FastAPI):
         thread = None
         if settings.scheduler_enabled:
-            thread = ReminderThread(registry, sender, sessions, settings.scheduler_interval_seconds, clock)
+            thread = ReminderThread(registry, sender, sessions, settings.scheduler_interval_seconds, clock,
+                                    settings.retention_days)
             thread.start()
         log.info("Loaded tenants: %s", ", ".join(t.id for t in registry.all()) or "(none)")
         yield
@@ -54,6 +56,10 @@ def create_app(settings: Optional[Settings] = None, *, llm: Optional[LLM] = None
 
     app = FastAPI(title="WhatsApp AI Receptionist", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.agent, app.state.sessions, app.state.registry = agent, sessions, registry
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy():
+        return HTMLResponse(render_privacy_page(settings, registry))
 
     @app.get("/health")
     def health():

@@ -37,6 +37,12 @@ class Settings:
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60
 
+    # Privacy page (/privacy) and data retention
+    operator_name: str = "FiT Consult"
+    operator_email: str = ""
+    operator_address: str = ""
+    retention_days: int = 365          # chats and past bookings older than this are deleted
+
 
 def load_settings() -> Settings:
     e = os.environ.get
@@ -57,4 +63,8 @@ def load_settings() -> Settings:
         staff_takeover_minutes=int(e("STAFF_TAKEOVER_MINUTES", str(Settings.staff_takeover_minutes))),
         scheduler_enabled=_bool(e("SCHEDULER_ENABLED"), True),
         scheduler_interval_seconds=int(e("SCHEDULER_INTERVAL_SECONDS", "60")),
+        operator_name=e("OPERATOR_NAME", Settings.operator_name),
+        operator_email=e("OPERATOR_EMAIL", ""),
+        operator_address=e("OPERATOR_ADDRESS", ""),
+        retention_days=int(e("RETENTION_DAYS", str(Settings.retention_days))),
     )

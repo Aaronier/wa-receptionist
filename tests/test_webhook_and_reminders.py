@@ -192,3 +192,42 @@ def test_failed_delivery_is_logged_with_reason(settings, registry, sender, clock
     assert "Delivery FAILED to +491786106303" in text and "131026 Message undeliverable" in text
     assert "Delivery delivered to +" + CUSTOMER in text
     assert sender.sent == []
+
+
+def test_privacy_page_lists_businesses_and_provider(settings, registry, sender, clock):
+    settings.operator_email = "privacy@example.com"
+    settings.llm_provider, settings.llm_base_url = "openai", "https://generativelanguage.googleapis.com/v1beta/openai"
+    c, _ = client(settings, registry, sender, clock, [])
+    r = c.get("/privacy")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert "St. Mary&#x27;s Clinic" in r.text and "Google LLC (Gemini)" in r.text
+    assert "mailto:privacy@example.com" in r.text and 'id="deletion"' in r.text
+    assert "after 365 days" in r.text
+
+
+def test_retention_purge(sessions, tenant):
+    from app.db import Message, ProcessedMessage
+    from app.reminders import purge_old_data
+    old, recent = NOW - timedelta(days=400), NOW - timedelta(days=10)
+    with sessions() as s:
+        c_old = Conversation(tenant_id=tenant.id, wa_id="233200000001", last_inbound_at=old)
+        c_new = Conversation(tenant_id=tenant.id, wa_id="233200000002", last_inbound_at=recent)
+        s.add_all([c_old, c_new]); s.flush()
+        s.add_all([Message(conversation_id=c_old.id, role="user", text="old", created_at=old),
+                   Message(conversation_id=c_new.id, role="user", text="old", created_at=old),
+                   Message(conversation_id=c_new.id, role="user", text="new", created_at=recent),
+                   ProcessedMessage(wa_message_id="x", created_at=old)])
+        from app.db import Booking
+        s.add_all([Booking(tenant_id=tenant.id, code="SM-OLD1", wa_id="1", customer_name="A",
+                           service_id="gp", start_at=old),
+                   Booking(tenant_id=tenant.id, code="SM-NEW1", wa_id="1", customer_name="B",
+                           service_id="gp", start_at=NOW + timedelta(days=1))])
+        s.commit()
+    result = purge_old_data(sessions, NOW, 365)
+    assert result == {"messages": 2, "bookings": 1, "conversations": 1}
+    with sessions() as s:
+        from app.db import Booking
+        assert [m.text for m in s.query(Message)] == ["new"]
+        assert [b.code for b in s.query(Booking)] == ["SM-NEW1"]
+        assert [c.wa_id for c in s.query(Conversation)] == ["233200000002"]
+        assert s.query(ProcessedMessage).count() == 0

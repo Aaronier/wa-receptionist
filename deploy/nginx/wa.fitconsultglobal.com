@@ -12,6 +12,7 @@ server {
     # Only these paths exist; everything else is answered with 404 by nginx.
     location = /webhook { proxy_pass http://127.0.0.1:3020; include /etc/nginx/proxy_params; }
     location = /health  { proxy_pass http://127.0.0.1:3020; include /etc/nginx/proxy_params; }
+    location = /privacy { proxy_pass http://127.0.0.1:3020; include /etc/nginx/proxy_params; }
     location /admin/    { proxy_pass http://127.0.0.1:3020; include /etc/nginx/proxy_params; }
     location /          { return 404; }
 }

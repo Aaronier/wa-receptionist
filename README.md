@@ -37,6 +37,8 @@ Customer WhatsApp ──► Meta Cloud API ──► https://wa.fitconsultglobal
   Set it to `0` if the bot should never pause at all.
 - Reminders before appointments (free text inside the 24h window, otherwise an approved template).
 - Voice notes/photos get a polite "please type" reply.
+- Privacy policy at `/privacy` (needed to publish the Meta app), built from the live config;
+  chats and past bookings are deleted automatically after `RETENTION_DAYS` (default 365).
 - Admin: `GET /admin/<tenant>/bookings.csv` and `GET /admin/<tenant>/stats` (for the monthly client report).
 - One business = one YAML file in `tenants/`. Add a client without touching code.
 
