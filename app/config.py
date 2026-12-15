@@ -19,7 +19,7 @@ class Settings:
     # Meta / WhatsApp Cloud API
     verify_token: str = ""          # any secret string, also entered in the Meta app webhook settings
     app_secret: str = ""            # Meta app secret, used to verify X-Hub-Signature-256
-    graph_version: str = "v23.0"
+    graph_version: str = "v25.0"
     allow_unsigned_webhooks: bool = False  # only for local testing
 
     # LLM

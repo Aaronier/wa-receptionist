@@ -21,7 +21,8 @@ from .db import Booking, ProcessedMessage, make_session_factory, utcnow
 from .llm import LLM, make_llm
 from .reminders import ReminderThread
 from .tenants import TenantRegistry
-from .whatsapp import Sender, WhatsAppSender, parse_webhook, verify_signature
+from .whatsapp import (Sender, WhatsAppSender, describe_errors, parse_statuses, parse_webhook,
+                       verify_signature)
 
 log = logging.getLogger("receptionist")
 
@@ -80,6 +81,14 @@ def create_app(settings: Optional[Settings] = None, *, llm: Optional[LLM] = None
             payload = json.loads(raw or b"{}")
         except json.JSONDecodeError:
             raise HTTPException(status_code=400, detail="invalid json")
+
+        # Delivery reports: failures are logged with Meta's reason (error code + text).
+        for st in parse_statuses(payload):
+            if st.status == "failed":
+                log.warning("Delivery FAILED to +%s (%s): %s", st.recipient, st.message_id,
+                            describe_errors(st.errors))
+            else:
+                log.info("Delivery %s to +%s", st.status, st.recipient)
 
         for msg in parse_webhook(payload):
             tenant = registry.for_phone_number_id(msg.phone_number_id)

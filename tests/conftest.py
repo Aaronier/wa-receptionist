@@ -33,6 +33,7 @@ def registry():
     reg = TenantRegistry.from_dir(ROOT / "tenants")
     t = reg.get("st-marys")
     t.whatsapp.phone_number_id = "PNID123"
+    t.staff_numbers = [STAFF]
     return TenantRegistry(reg.all())
 
 

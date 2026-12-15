@@ -72,6 +72,40 @@ def parse_webhook(payload: dict) -> list[Incoming]:
     return out
 
 
+@dataclass
+class StatusEvent:
+    """Delivery report for a message we sent (sent / delivered / read / failed)."""
+    phone_number_id: str
+    message_id: str
+    recipient: str
+    status: str
+    errors: list[dict]
+
+
+def parse_statuses(payload: dict) -> list[StatusEvent]:
+    out: list[StatusEvent] = []
+    for entry in payload.get("entry", []) or []:
+        for change in entry.get("changes", []) or []:
+            value = change.get("value") or {}
+            pnid = (value.get("metadata") or {}).get("phone_number_id", "")
+            for st in value.get("statuses", []) or []:
+                out.append(StatusEvent(
+                    phone_number_id=pnid, message_id=st.get("id", ""),
+                    recipient=st.get("recipient_id", ""), status=st.get("status", ""),
+                    errors=st.get("errors") or [],
+                ))
+    return out
+
+
+def describe_errors(errors: list[dict]) -> str:
+    parts = []
+    for e in errors:
+        details = (e.get("error_data") or {}).get("details", "")
+        parts.append(f"{e.get('code')} {e.get('title') or e.get('message', '')}"
+                     + (f" - {details}" if details else ""))
+    return "; ".join(parts) or "no error details"
+
+
 class Sender(Protocol):
     def send_text(self, tenant: Tenant, to: str, body: str) -> bool: ...
     def send_template(self, tenant: Tenant, to: str, name: str, language: str,

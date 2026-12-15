@@ -176,3 +176,19 @@ def test_openai_tool_loop():
     llm = OpenAICompatibleLLM("k", "m", client=httpx.Client(transport=httpx.MockTransport(handler)))
     out = llm.run("sys", [{"role": "user", "content": "hi"}], TOOLS, lambda n, a: f"got {a['x']}")
     assert out == "ok" and calls[0]["messages"][0] == {"role": "system", "content": "sys"}
+
+
+def test_failed_delivery_is_logged_with_reason(settings, registry, sender, clock, caplog):
+    c, _ = client(settings, registry, sender, clock, [])
+    body = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "PNID123"}, "statuses": [
+        {"id": "wamid.X", "status": "failed", "recipient_id": "491786106303",
+         "errors": [{"code": 131026, "title": "Message undeliverable",
+                     "error_data": {"details": "Receiver is incapable of receiving this message"}}]},
+        {"id": "wamid.Y", "status": "delivered", "recipient_id": CUSTOMER}]}}]}]}
+    raw, headers = signed(body)
+    with caplog.at_level("INFO", logger="receptionist"):
+        assert c.post("/webhook", content=raw, headers=headers).status_code == 200
+    text = caplog.text
+    assert "Delivery FAILED to +491786106303" in text and "131026 Message undeliverable" in text
+    assert "Delivery delivered to +" + CUSTOMER in text
+    assert sender.sent == []

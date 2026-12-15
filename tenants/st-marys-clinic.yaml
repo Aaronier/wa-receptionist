@@ -9,12 +9,12 @@ timezone: Africa/Accra
 booking_prefix: SM
 
 whatsapp:
-  phone_number_id: "REPLACE_WITH_PHONE_NUMBER_ID"   # from Meta > WhatsApp > API Setup
+  phone_number_id: "1423317520874809"   # from Meta > WhatsApp > API Setup
   token_env: WA_TOKEN_ST_MARYS                     # the access token goes in .env under this name
 
 # Staff who get booking / handover / emergency alerts (international format, digits only)
 staff_numbers:
-  - "233200000000"
+  - "491786106303"
 
 # Optional but recommended - approved templates so alerts and reminders always arrive.
 # staff_alert_template:   { name: staff_alert, language: en }            # body: "{{1}}"
